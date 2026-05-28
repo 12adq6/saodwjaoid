@@ -1,0 +1,593 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>城市气候分析系统 | 气温降水交互式仪表板</title>
+    <!-- ECharts CDN & PapaParse for CSV -->
+    <script src="https://cdn.jsdelivr.net/npm/echarts@5.5.0/dist/echarts.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+    <style>
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+        }
+        body {
+            background: #f0f7f3;
+            font-family: 'Segoe UI', Roboto, 'Helvetica Neue', sans-serif;
+            padding: 24px 20px;
+            color: #1e2f2e;
+        }
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+        h1 {
+            font-size: 1.9rem;
+            font-weight: 600;
+            background: linear-gradient(135deg, #2c5e4c, #1d7e5c);
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            margin-bottom: 8px;
+        }
+        .sub {
+            color: #4c6a5e;
+            margin-bottom: 24px;
+            border-left: 4px solid #2c9f7c;
+            padding-left: 16px;
+        }
+        /* 上传区 */
+        .upload-panel {
+            background: white;
+            border-radius: 28px;
+            padding: 18px 24px;
+            box-shadow: 0 8px 20px rgba(0,0,0,0.05);
+            margin-bottom: 32px;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 20px;
+            justify-content: space-between;
+        }
+        .file-area {
+            display: flex;
+            gap: 16px;
+            align-items: center;
+            flex-wrap: wrap;
+        }
+        .btn {
+            background: #2c9f7c;
+            border: none;
+            padding: 8px 20px;
+            border-radius: 40px;
+            color: white;
+            font-weight: 500;
+            cursor: pointer;
+            transition: 0.2s;
+            font-size: 0.9rem;
+        }
+        .btn-outline {
+            background: white;
+            border: 1px solid #2c9f7c;
+            color: #2c9f7c;
+        }
+        .btn-outline:hover {
+            background: #e0f2ec;
+        }
+        .btn:hover {
+            background: #1e7a5e;
+            transform: translateY(-1px);
+        }
+        .info-badge {
+            background: #e9f4ef;
+            padding: 6px 14px;
+            border-radius: 40px;
+            font-size: 0.85rem;
+            color: #2c5e4c;
+        }
+        .grid-dashboard {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(500px, 1fr));
+            gap: 26px;
+            margin-bottom: 30px;
+        }
+        .card {
+            background: white;
+            border-radius: 32px;
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.08);
+            overflow: hidden;
+            transition: all 0.2s;
+            backdrop-filter: blur(0px);
+            border: 1px solid rgba(70, 130, 110, 0.15);
+        }
+        .card-header {
+            padding: 18px 24px 8px 24px;
+            font-weight: 700;
+            font-size: 1.25rem;
+            border-bottom: 2px solid #d9eee4;
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            flex-wrap: wrap;
+        }
+        .card-body {
+            padding: 16px 20px 20px 20px;
+        }
+        .chart-container {
+            width: 100%;
+            height: 320px;
+        }
+        .stats-flex {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: space-between;
+            margin-top: 12px;
+        }
+        .stat-item {
+            background: #f9fefb;
+            border-radius: 24px;
+            padding: 12px 18px;
+            flex: 1;
+            text-align: center;
+            box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+        }
+        .stat-label {
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            color: #5b7c6e;
+        }
+        .stat-value {
+            font-size: 1.8rem;
+            font-weight: 700;
+            color: #1b5a48;
+            line-height: 1.2;
+        }
+        .tag-group {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 10px;
+            margin-top: 15px;
+        }
+        .climate-tag {
+            background: #e0f0ea;
+            padding: 6px 14px;
+            border-radius: 40px;
+            font-size: 0.8rem;
+            font-weight: 500;
+        }
+        hr {
+            margin: 12px 0;
+            border-color: #d4e6de;
+        }
+        .note-text {
+            font-size: 0.85rem;
+            color: #346b59;
+            background: #f0f9f4;
+            padding: 10px 16px;
+            border-radius: 24px;
+            margin-top: 12px;
+        }
+        @media (max-width: 780px) {
+            .grid-dashboard {
+                grid-template-columns: 1fr;
+            }
+            .stat-value {
+                font-size: 1.4rem;
+            }
+        }
+        footer {
+            text-align: center;
+            margin-top: 30px;
+            color: #6d8a7c;
+            font-size: 0.75rem;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🌍 城市气候透视仪</h1>
+    <div class="sub">学生投入数据 → 即时生成气温变化、降水特征、趋势与舒适度分析</div>
+
+    <div class="upload-panel">
+        <div class="file-area">
+            <input type="file" id="csvUpload" accept=".csv" style="display:none" />
+            <button class="btn" id="uploadBtn">📁 上传 CSV 数据</button>
+            <button class="btn btn-outline" id="demoBtn">📊 加载示例城市 (亚热带季风)</button>
+            <span class="info-badge">⚡ 格式要求: Year,Month,Temp(°C),Precip(mm)</span>
+        </div>
+        <div>
+            <a id="downloadTemplate" style="text-decoration:none; font-size:0.85rem; color:#2c9f7c;">📥 下载模板CSV</a>
+        </div>
+    </div>
+
+    <!-- 关键统计卡片 第一行 -->
+    <div style="display: flex; flex-wrap: wrap; gap: 18px; margin-bottom: 28px;">
+        <div class="card" style="flex: 2; min-width: 240px;">
+            <div class="card-header">📌 气候特征 & 统计量</div>
+            <div class="card-body">
+                <div class="stats-flex">
+                    <div class="stat-item"><div class="stat-label">年均温</div><div class="stat-value" id="annTemp">--</div></div>
+                    <div class="stat-item"><div class="stat-label">年降水量</div><div class="stat-value" id="annPrecip">--</div></div>
+                    <div class="stat-item"><div class="stat-label">气温年较差</div><div class="stat-value" id="tempRange">--</div></div>
+                    <div class="stat-item"><div class="stat-label">降水极值(月)</div><div class="stat-value" id="precipExtreme">--</div></div>
+                </div>
+                <div id="climateTypeText" class="note-text" style="margin-top:8px">🌿 气候类型: --</div>
+                <div class="tag-group" id="typicalWeatherTags"></div>
+            </div>
+        </div>
+        <div class="card" style="flex: 1.5;">
+            <div class="card-header">🌡️ 四季分明 & 舒适宜居</div>
+            <div class="card-body">
+                <div id="comfortMonths" class="note-text" style="margin-bottom: 6px;">🏆 宜居月份: --</div>
+                <div id="seasonContrastText" style="font-size:0.85rem;">冬冷夏热 · 春秋短促</div>
+                <div id="lifeImpact" class="note-text" style="margin-top:12px;">🌂 气候对生活的影响: --</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 图表网格区域 -->
+    <div class="grid-dashboard">
+        <!-- 月均温+降水柱状图 双轴 + 极端标注 + 梅雨/伏旱/寒潮标注 -->
+        <div class="card">
+            <div class="card-header">📈 月均温折线 & 月降水量 (雨热同期) <span style="font-size:0.7rem;">⚡最高/低温标注</span></div>
+            <div class="card-body"><div id="chartMonthly" class="chart-container"></div></div>
+        </div>
+        <!-- 年均温趋势 + 近10/30年趋势 -->
+        <div class="card">
+            <div class="card-header">📅 年均温变化趋势 <span style="font-size:0.7rem;">(近30年趋势线)</span></div>
+            <div class="card-body"><div id="chartTempTrend" class="chart-container"></div></div>
+        </div>
+        <!-- 年降水量波动趋势 -->
+        <div class="card">
+            <div class="card-header">💧 年降水量波动 & 趋势</div>
+            <div class="card-body"><div id="chartPrecipTrend" class="chart-container"></div></div>
+        </div>
+        <!-- 季节降水占比饼图 + 降水集中期5-9月标注 -->
+        <div class="card">
+            <div class="card-header">🍂 季节降水占比 & 集中期 (5–9月)</div>
+            <div class="card-body"><div id="chartSeasonPie" class="chart-container" style="height:260px;"></div>
+                <div id="monsoonPeriod" class="note-text" style="margin-top:8px">🌧️ 降水集中期 (5~9月) 占比: --</div>
+            </div>
+        </div>
+        <!-- 季节气温&降水对比柱状图 -->
+        <div class="card">
+            <div class="card-header">❄️🌻 春夏秋冬气候对比 (气温/降水)</div>
+            <div class="card-body"><div id="chartSeasonCompare" class="chart-container" style="height:280px;"></div></div>
+        </div>
+        <!-- 气候舒适度 + 宜居月份标注 + 典型天气 -->
+        <div class="card">
+            <div class="card-header">😊 舒适度 & 特殊天气标注</div>
+            <div class="card-body">
+                <div id="comfortChart" class="chart-container" style="height:200px;"></div>
+                <div class="tag-group" id="extremeWeatherNotes">
+                    <span class="climate-tag">🌧️ 梅雨期 (6月中-7月上)</span>
+                    <span class="climate-tag">🌀 台风影响 (7-9月)</span>
+                    <span class="climate-tag">🔥 伏旱 (7-8月)</span>
+                    <span class="climate-tag">❄️ 寒潮 (11-2月)</span>
+                </div>
+                <div id="customWeatherNote" class="note-text">※ 基于长江流域典型气候标注，可结合数据理解</div>
+            </div>
+        </div>
+    </div>
+    <footer>📌 数据说明: 上传CSV需包含 Year, Month(1-12), Temp(℃), Precip(mm)。系统自动计算多年平均、趋势和季节特征。</footer>
+</div>
+
+<script>
+    // 全局数据存储
+    let currentMonthlyData = [];   // 原始逐月记录 {year, month, temp, precip}
+    
+    // 初始化所有echarts实例
+    let chartMonthly, chartTempTrend, chartPrecipTrend, chartSeasonPie, chartSeasonCompare, comfortChartIns;
+    
+    // 等待DOM加载完成
+    window.addEventListener('DOMContentLoaded', () => {
+        // 初始化echarts容器
+        chartMonthly = echarts.init(document.getElementById('chartMonthly'));
+        chartTempTrend = echarts.init(document.getElementById('chartTempTrend'));
+        chartPrecipTrend = echarts.init(document.getElementById('chartPrecipTrend'));
+        chartSeasonPie = echarts.init(document.getElementById('chartSeasonPie'));
+        chartSeasonCompare = echarts.init(document.getElementById('chartSeasonCompare'));
+        comfortChartIns = echarts.init(document.getElementById('comfortChart'));
+        
+        // 绑定事件
+        document.getElementById('uploadBtn').addEventListener('click', () => {
+            document.getElementById('csvUpload').click();
+        });
+        document.getElementById('csvUpload').addEventListener('change', handleCSVUpload);
+        document.getElementById('demoBtn').addEventListener('click', loadDemoData);
+        document.getElementById('downloadTemplate').addEventListener('click', downloadTemplate);
+        
+        // 加载示例数据
+        loadDemoData();
+    });
+    
+    // 生成模拟亚热带季风气候 (1994-2023 共30年，逐年升温趋势+降水季节性强)
+    function generateDemoData() {
+        const years = [];
+        for (let y = 1994; y <= 2023; y++) years.push(y);
+        const data = [];
+        // 基准月温: 1月5°C, 7月28°C 正弦变化
+        const baseMonthTemp = (m) => {
+            return 5.2 + 22.5 * Math.sin((m - 1) * Math.PI / 6 - Math.PI/2);
+        };
+        // 基准月降水 (mm)
+        const baseMonthPrecip = (m) => {
+            if (m >= 5 && m <= 9) return 140 + 40 * Math.sin((m-5)*Math.PI/4);
+            if (m === 4 || m === 10) return 85;
+            return 50;
+        };
+        for (let y of years) {
+            const trend = (y - 1994) * 0.045;  // 升温趋势
+            for (let m = 1; m <= 12; m++) {
+                let temp = baseMonthTemp(m) + trend + (Math.random() * 0.6 - 0.3);
+                let precip = baseMonthPrecip(m) + (Math.random() * 15 - 7);
+                if (precip < 15) precip = 15;
+                data.push({ year: y, month: m, temp: parseFloat(temp.toFixed(1)), precip: parseFloat(precip.toFixed(1)) });
+            }
+        }
+        return data;
+    }
+    
+    // 加载示例
+    function loadDemoData() {
+        currentMonthlyData = generateDemoData();
+        renderAllCharts(currentMonthlyData);
+    }
+    
+    // 处理CSV上传
+    function handleCSVUpload(event) {
+        const file = event.target.files[0];
+        if (!file) return;
+        Papa.parse(file, {
+            header: true,
+            dynamicTyping: true,
+            skipEmptyLines: true,
+            complete: (results) => {
+                const rows = results.data;
+                if (!rows || rows.length === 0) { alert("CSV为空"); return; }
+                const parsed = [];
+                for (let row of rows) {
+                    let year = row.Year ?? row.year;
+                    let month = row.Month ?? row.month;
+                    let temp = row.Temp ?? row.temp;
+                    let precip = row.Precip ?? row.precip ?? row.Precipitation;
+                    if (year && month && temp !== undefined && precip !== undefined) {
+                        parsed.push({
+                            year: Number(year),
+                            month: Number(month),
+                            temp: Number(temp),
+                            precip: Number(precip)
+                        });
+                    }
+                }
+                if (parsed.length === 0) { alert("请确保列名包含 Year, Month, Temp, Precip"); return; }
+                currentMonthlyData = parsed;
+                renderAllCharts(currentMonthlyData);
+                alert(`成功加载 ${parsed.length} 条记录`);
+            },
+            error: (err) => { alert("解析失败: " + err.message); }
+        });
+        document.getElementById('csvUpload').value = '';
+    }
+    
+    // 下载模板
+    function downloadTemplate() {
+        const csvRows = ["Year,Month,Temp,Precip"];
+        for(let y=2020; y<=2022; y++){
+            for(let m=1; m<=12; m++){
+                let t = (5 + 20*Math.sin((m-1)*Math.PI/6)).toFixed(1);
+                let p = (m>=5 && m<=9? 150: 60).toFixed(0);
+                csvRows.push(`${y},${m},${t},${p}`);
+            }
+        }
+        const blob = new Blob([csvRows.join("\n")], {type:"text/csv"});
+        const link = document.createElement("a");
+        link.href = URL.createObjectURL(blob);
+        link.download = "climate_template.csv";
+        link.click();
+        URL.revokeObjectURL(link.href);
+    }
+    
+    // ================= 核心渲染逻辑 ==================
+    function renderAllCharts(data) {
+        // 1. 计算多年平均月值 (气温、降水)
+        const monthlyAvg = Array(12).fill().map(() => ({ sumTemp:0, sumPrecip:0, count:0 }));
+        const yearlyMap = new Map(); // year -> { sumTemp, count, sumPrecip }
+        for (let d of data) {
+            if (d.month>=1 && d.month<=12) {
+                monthlyAvg[d.month-1].sumTemp += d.temp;
+                monthlyAvg[d.month-1].sumPrecip += d.precip;
+                monthlyAvg[d.month-1].count++;
+            }
+            if (!yearlyMap.has(d.year)) yearlyMap.set(d.year, { sumTemp:0, count:0, sumPrecip:0 });
+            let yData = yearlyMap.get(d.year);
+            yData.sumTemp += d.temp;
+            yData.sumPrecip += d.precip;
+            yData.count++;
+        }
+        const avgMonthTemp = monthlyAvg.map(m => m.count ? m.sumTemp/m.count : null);
+        const avgMonthPrecip = monthlyAvg.map(m => m.count ? m.sumPrecip/m.count : 0);
+        
+        // 年数据
+        let years = [], annualTemp = [], annualPrecip = [];
+        for (let [year, val] of yearlyMap.entries()) {
+            if (val.count === 12) {
+                years.push(year);
+                annualTemp.push(val.sumTemp/12);
+                annualPrecip.push(val.sumPrecip);
+            }
+        }
+        // 排序
+        const sortIdx = years.map((_,i)=>i).sort((a,b)=>years[a]-years[b]);
+        years = sortIdx.map(i=>years[i]); annualTemp = sortIdx.map(i=>annualTemp[i]); annualPrecip = sortIdx.map(i=>annualPrecip[i]);
+        
+        // 基础统计量: 年均温、年降水量(多年平均)
+        const avgAnnTemp = annualTemp.length ? (annualTemp.reduce((a,b)=>a+b,0)/annualTemp.length).toFixed(1) : '--';
+        const avgAnnPrecip = annualPrecip.length ? (annualPrecip.reduce((a,b)=>a+b,0)/annualPrecip.length).toFixed(0) : '--';
+        const maxMonthTemp = Math.max(...avgMonthTemp.filter(v=>v!==null));
+        const minMonthTemp = Math.min(...avgMonthTemp.filter(v=>v!==null));
+        const tempRange = (maxMonthTemp - minMonthTemp).toFixed(1);
+        // 降水极值月
+        let maxPrecipVal = -Infinity, maxPrecipMonth = '';
+        avgMonthPrecip.forEach((p, idx) => { if(p > maxPrecipVal) { maxPrecipVal = p; maxPrecipMonth = `${idx+1}月`; } });
+        document.getElementById('annTemp').innerText = avgAnnTemp === '--' ? '--' : `${avgAnnTemp}°C`;
+        document.getElementById('annPrecip').innerText = avgAnnPrecip === '--' ? '--' : `${avgAnnPrecip} mm`;
+        document.getElementById('tempRange').innerText = tempRange === '--' ? '--' : `${tempRange}°C`;
+        document.getElementById('precipExtreme').innerText = maxPrecipVal > 0 ? `${maxPrecipVal.toFixed(0)}mm (${maxPrecipMonth})` : '--';
+        
+        // 气候类型特征 (简单判断)
+        let climateType = "温带季风/亚热带季风";
+        if (avgAnnTemp !== '--' && parseFloat(avgAnnTemp) > 18) climateType = "亚热带季风气候，雨热同期";
+        else if (avgAnnTemp !== '--' && parseFloat(avgAnnTemp) < 12) climateType = "温带季风气候，冬冷夏热";
+        document.getElementById('climateTypeText').innerHTML = `🌿 气候类型: ${climateType} · 四季分明，夏季高温多雨，冬季寒冷干燥。`;
+        
+        // 季节划分: 3-5春,6-8夏,9-11秋,12-2冬
+        function calcSeasonal(dataArr) {
+            let seasons = { spring:{tempSum:0,precipSum:0,count:0}, summer:{tempSum:0,precipSum:0,count:0}, autumn:{tempSum:0,precipSum:0,count:0}, winter:{tempSum:0,precipSum:0,count:0} };
+            for (let d of dataArr) {
+                let s = '';
+                if ([3,4,5].includes(d.month)) s='spring';
+                else if ([6,7,8].includes(d.month)) s='summer';
+                else if ([9,10,11].includes(d.month)) s='autumn';
+                else s='winter';
+                seasons[s].tempSum += d.temp;
+                seasons[s].precipSum += d.precip;
+                seasons[s].count++;
+            }
+            return {
+                springTemp: seasons.spring.count ? seasons.spring.tempSum/seasons.spring.count : 0,
+                summerTemp: seasons.summer.count ? seasons.summer.tempSum/seasons.summer.count : 0,
+                autumnTemp: seasons.autumn.count ? seasons.autumn.tempSum/seasons.autumn.count : 0,
+                winterTemp: seasons.winter.count ? seasons.winter.tempSum/seasons.winter.count : 0,
+                springPrecip: seasons.spring.precipSum,
+                summerPrecip: seasons.summer.precipSum,
+                autumnPrecip: seasons.autumn.precipSum,
+                winterPrecip: seasons.winter.precipSum,
+            };
+        }
+        const seasonsVal = calcSeasonal(data);
+        // 季节降水占比饼图
+        const seasonPrecipTotal = [seasonsVal.springPrecip, seasonsVal.summerPrecip, seasonsVal.autumnPrecip, seasonsVal.winterPrecip];
+        const seasonNames = ['春季(3-5)','夏季(6-8)','秋季(9-11)','冬季(12-2)'];
+        chartSeasonPie.setOption({
+            tooltip: { trigger: 'item' }, legend: { top: 'bottom' }, series: [{ type: 'pie', radius: '55%', data: seasonNames.map((n,i)=> ({ name:n, value: seasonPrecipTotal[i] })) }]
+        });
+        // 降水集中期 5-9月
+        let precipMayToSep = 0, totalPrecipAll = 0;
+        for (let d of data) { totalPrecipAll += d.precip; if (d.month >=5 && d.month<=9) precipMayToSep += d.precip; }
+        const pctConcent = totalPrecipAll>0 ? ((precipMayToSep/totalPrecipAll)*100).toFixed(1) : 0;
+        document.getElementById('monsoonPeriod').innerHTML = `🌧️ 降水集中期 (5–9月) 占比: ${pctConcent}%  典型“雨热同期”特征明显。`;
+        
+        // 四季气温/降水对比柱状图
+        chartSeasonCompare.setOption({
+            tooltip: { trigger: 'axis' }, legend: { data: ['平均气温(°C)', '总降水量(mm)'] },
+            xAxis: { type: 'category', data: ['春','夏','秋','冬'] },
+            yAxis: [{ type: 'value', name: '气温(°C)' }, { type: 'value', name: '降水量(mm)' }],
+            series: [
+                { name: '平均气温(°C)', type: 'bar', data: [seasonsVal.springTemp.toFixed(1), seasonsVal.summerTemp.toFixed(1), seasonsVal.autumnTemp.toFixed(1), seasonsVal.winterTemp.toFixed(1)], itemStyle: { color: '#f9a26c' } },
+                { name: '总降水量(mm)', type: 'bar', yAxisIndex: 1, data: seasonPrecipTotal.map(v=>v.toFixed(0)), itemStyle: { color: '#5fa8d3' } }
+            ]
+        });
+        
+        // 月气温折线+降水柱状 (雨热同期)
+        const monthNames = ['1月','2月','3月','4月','5月','6月','7月','8月','9月','10月','11月','12月'];
+        chartMonthly.setOption({
+            tooltip: { trigger: 'axis' }, legend: { data: ['月均温(°C)', '月降水量(mm)'] },
+            xAxis: { type: 'category', data: monthNames },
+            yAxis: [{ type: 'value', name: '气温(°C)' }, { type: 'value', name: '降水量(mm)' }],
+            series: [
+                { name: '月均温(°C)', type: 'line', smooth: true, data: avgMonthTemp, symbol: 'circle', lineStyle: { color: '#e34d4d', width: 3 }, markPoint: {
+                    data: [
+                        { type: 'max', name: '最高温月', label: { formatter: '{c}°C' } },
+                        { type: 'min', name: '最低温月', label: { formatter: '{c}°C' } }
+                    ] } },
+                { name: '月降水量(mm)', type: 'bar', yAxisIndex: 1, data: avgMonthPrecip, itemStyle: { color: '#48a0c7', borderRadius: [6,6,0,0] } }
+            ]
+        });
+        // 添加标注: 梅雨、伏旱、寒潮 (使用 markArea 模拟)
+        chartMonthly.setOption({
+            series: [{
+                name: '月均温(°C)', markArea: {
+                    silent: true, data: [
+                        [{ name: '梅雨期', xAxis: '6月', yAxis: 5 }, { xAxis: '7月上' }],
+                        [{ name: '伏旱', xAxis: '7月', yAxis: 20 }, { xAxis: '8月' }],
+                        [{ name: '寒潮频发', xAxis: '12月', yAxis: 0 }, { xAxis: '2月' }]
+                    ], label: { show: true, position: 'insideTop' }
+                }
+            }]
+        });
+        
+        // 年均温趋势 + 近30年趋势线
+        let trendYears = [...years], trendTemps = [...annualTemp];
+        if (trendYears.length > 5) {
+            let last30Idx = trendYears.length>30 ? trendYears.length-30 : 0;
+            let trendX = trendYears.slice(last30Idx), trendY = trendTemps.slice(last30Idx);
+            let lineEq = linearRegression(trendX, trendY);
+            let trendLine = trendX.map(x => lineEq.slope * x + lineEq.intercept);
+            chartTempTrend.setOption({
+                tooltip: { trigger: 'axis' }, xAxis: { name: '年份' }, yAxis: { name: '年均温(°C)' },
+                series: [
+                    { name: '年均温', type: 'line', data: trendYears.map((y,i)=> [y, trendTemps[i]]), smooth: false, lineStyle: { color: '#e67e22' }, symbol: 'circle' },
+                    { name: `近30年趋势 (斜率${lineEq.slope.toFixed(3)}°C/年)`, type: 'line', data: trendX.map((x,i)=> [x, trendLine[i]]), lineStyle: { type: 'dashed', color: '#2c3e66' }, symbol: 'none' }
+                ]
+            });
+        } else {
+            chartTempTrend.setOption({ series: [{ data: trendYears.map((y,i)=> [y, trendTemps[i]]) }] });
+        }
+        
+        // 年降水量波动趋势
+        chartPrecipTrend.setOption({
+            tooltip: { trigger: 'axis' }, xAxis: { name: '年份' }, yAxis: { name: '年降水量(mm)' },
+            series: [{ name: '年降水', type: 'line', data: years.map((y,i)=> [y, annualPrecip[i]]), areaStyle: { opacity: 0.2 }, lineStyle: { color: '#399cbd' } }]
+        });
+        
+        // 舒适度分析：按月均温+降水 舒适指数 15~25°C & 降水<150mm
+        let comfortIdx = avgMonthTemp.map((t, idx) => (t !== null && t >= 12 && t <= 26 && avgMonthPrecip[idx] < 180) ? '舒适' : '一般');
+        let comfortMonthsList = monthNames.filter((_,i)=> comfortIdx[i]==='舒适');
+        document.getElementById('comfortMonths').innerHTML = `🏆 宜居月份: ${comfortMonthsList.length ? comfortMonthsList.join(', ') : '无特别舒适月'} (温湿适宜)`;
+        // 四季分明提示
+        document.getElementById('seasonContrastText').innerHTML = `❄️ 冬冷夏热 · 春秋短促 | 气温年较差 ${tempRange}°C`;
+        // 气候对生活影响
+        let lifeText = "夏季高温多雨，注意防暑防汛；冬季需保暖；春秋舒适适合出行；梅雨防潮，台风注意预警。";
+        document.getElementById('lifeImpact').innerHTML = `🌂 ${lifeText}`;
+        
+        // 典型天气标签自动更新+自定义
+        const tagsDiv = document.getElementById('typicalWeatherTags');
+        tagsDiv.innerHTML = `<span class="climate-tag">🌧️ 梅雨 (6-7月)</span>
+                              <span class="climate-tag">🌀 台风影响 (7-9月)</span>
+                              <span class="climate-tag">🔥 伏旱 (7-8月)</span>
+                              <span class="climate-tag">❄️ 寒潮 (11-2月)</span>`;
+        
+        // 舒适度柱状小图: 展示各月舒适评分 (简易)
+        comfortChartIns.setOption({
+            tooltip: { trigger: 'axis' }, xAxis: { type: 'category', data: monthNames }, yAxis: { type: 'value', name: '舒适指数' },
+            series: [{ type: 'bar', data: avgMonthTemp.map(t => t? Math.min(100, Math.max(0, 100 - Math.abs(t-20)*5 - (avgMonthPrecip[avgMonthTemp.indexOf(t)]>200? 20:0))) : 50), itemStyle: { color: '#8bc34a', borderRadius: [6,6,0,0] } }]
+        });
+        
+        // 额外雨热同期对比: 在月图中已经显示，文案标注
+        const noteRainHeat = document.querySelector('#chartMonthly + div') || document.createElement('div');
+        if(!document.querySelector('#customHeatNote')) {
+            let noteDiv = document.createElement('div');
+            noteDiv.id = 'customHeatNote';
+            noteDiv.className = 'note-text';
+            noteDiv.style.marginTop='8px';
+            noteDiv.innerText = '☀️ 雨热同期对比：气温与降水峰值集中于夏季，水热配合良好，利于作物生长。';
+            document.querySelector('#chartMonthly').parentNode.appendChild(noteDiv);
+        }
+    }
+    
+    // 线性回归辅助
+    function linearRegression(xArr, yArr) {
+        let n = xArr.length;
+        let sumX = 0, sumY = 0, sumXY = 0, sumX2 = 0;
+        for (let i=0;i<n;i++) { let x = xArr[i], y = yArr[i]; sumX += x; sumY += y; sumXY += x*y; sumX2 += x*x; }
+        let slope = (n*sumXY - sumX*sumY) / (n*sumX2 - sumX*sumX);
+        let intercept = (sumY - slope*sumX)/n;
+        return { slope, intercept };
+    }
+</script>
+</body>
+</html>
